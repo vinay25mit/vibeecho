@@ -58,6 +58,9 @@ export default function AuthAndAgeGate({ settings, onAuthenticated }) {
             <p style={{ margin: '6px 0 0', color: 'var(--muted)', maxWidth: 640 }}>
               Start a one-on-one chat, join a room, or play a game. No account is needed.
             </p>
+            <p style={{ margin: '6px 0 0', color: 'var(--muted)', maxWidth: 640, fontSize: '0.76rem' }}>
+              Site visits use Google Analytics and an aggregate counter. These may receive network and device data; chats and calls are not tracked.
+            </p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" className="ve-btn ve-btn-outline ve-btn-sm" onClick={() => quickLogin('admin@vibeecho.app', 'Admin@123')}>

@@ -18,6 +18,7 @@ import FriendsAndProfilePage from './pages/FriendsAndProfilePage';
 import ModeratorPortalPage from './pages/ModeratorPortalPage';
 import AdminPortalPage from './pages/AdminPortalPage';
 import { getCurrentUser, getSettings, logout } from './services/dataStore';
+import { initExternalAnalytics, trackSection, trackSiteVisit } from './services/analytics';
 
 function readHashState() {
   const hash = window.location.hash || '#random';
@@ -38,6 +39,15 @@ export default function App() {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('vibeecho_theme', theme);
   }, [theme]);
+
+  useEffect(() => {
+    initExternalAnalytics();
+    trackSiteVisit().catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    trackSection(route.page).catch(() => {});
+  }, [route.page]);
 
   useEffect(() => {
     const onHash = () => setRoute(readHashState());
@@ -141,6 +151,7 @@ export default function App() {
               <li>Calls start only after the other person accepts.</li>
               <li>Photos are blurred until revealed.</li>
               <li>Report or block anyone from the chat.</li>
+              <li>Site visits are measured with Google Analytics and an aggregate counter. These services may receive network and device data; chat text, calls, and user codes are not included.</li>
             </ul>
           </div>
         ) : (

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { BarChart3, CheckCircle2, Crown, Database, Download, Plus, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { BarChart3, CheckCircle2, Crown, Database, Download, ExternalLink, Plus, RefreshCw, Trash2, Upload } from 'lucide-react';
 import {
   createPublicRoom,
   createStaffUser,
@@ -16,10 +16,22 @@ import {
   updateRoomModeration,
   updateSettings,
 } from '../services/dataStore';
+import { fetchAnalyticsSnapshot } from '../services/analytics';
+
+const TRAFFIC_SECTIONS = [
+  { id: 'random', label: 'Random chat' },
+  { id: 'rooms', label: 'Rooms' },
+  { id: 'friends', label: 'Friends' },
+  { id: 'moderator', label: 'Moderator' },
+  { id: 'admin', label: 'Admin' },
+  { id: 'safety', label: 'Safety' },
+];
 
 export default function AdminPortalPage({ user, onSettingsUpdated }) {
   const [tab, setTab] = useState('overview'); // 'overview' | 'users' | 'rooms' | 'system'
   const [stats, setStats] = useState(() => getAnalyticsSummary());
+  const [traffic, setTraffic] = useState(null);
+  const [trafficLoading, setTrafficLoading] = useState(true);
   const [users, setUsers] = useState(() => listUsers());
   const [rooms, setRooms] = useState(() => listRooms({ includePrivate: true }));
   const [settings, setSettings] = useState(() => getSettings());
@@ -29,6 +41,27 @@ export default function AdminPortalPage({ user, onSettingsUpdated }) {
   const [announcementText, setAnnouncementText] = useState(() => getSettings().announcement || '');
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
+
+  const loadTraffic = useCallback(async () => {
+    if (user?.role !== 'admin') {
+      setTrafficLoading(false);
+      return;
+    }
+    setTrafficLoading(true);
+    try {
+      setTraffic(await fetchAnalyticsSnapshot(TRAFFIC_SECTIONS.map((section) => section.id)));
+    } catch {
+      setTraffic({ totalVisits: 0, todayVisits: 0, yesterdayVisits: 0, sectionCounts: {}, online: false });
+    } finally {
+      setTrafficLoading(false);
+    }
+  }, [user?.role]);
+
+  useEffect(() => {
+    loadTraffic();
+    const timer = setInterval(loadTraffic, 60_000);
+    return () => clearInterval(timer);
+  }, [loadTraffic]);
 
   if (user?.role !== 'admin') {
     return (
@@ -150,6 +183,36 @@ export default function AdminPortalPage({ user, onSettingsUpdated }) {
       {error && <div className="ve-alert error">{error}</div>}
 
       {tab === 'overview' && (
+        <>
+        <div className="ve-card" style={{ display: 'grid', gap: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+            <h3 style={{ margin: 0 }}>Website traffic</h3>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" className="ve-btn ve-btn-outline ve-btn-sm" onClick={loadTraffic} disabled={trafficLoading}>
+                <RefreshCw size={14} /> {trafficLoading ? 'Loading…' : 'Refresh'}
+              </button>
+              <a className="ve-btn ve-btn-outline ve-btn-sm" href="https://analytics.google.com/analytics/web/#/a417547616p565964867/realtime/overview" target="_blank" rel="noreferrer">
+                <BarChart3 size={14} /> GA4 live <ExternalLink size={12} />
+              </a>
+            </div>
+          </div>
+          <div className="ve-grid-4">
+            <div className="ve-kpi"><span>Total visits</span><strong>{(traffic?.totalVisits || 0).toLocaleString()}</strong></div>
+            <div className="ve-kpi"><span>Today</span><strong>{(traffic?.todayVisits || 0).toLocaleString()}</strong></div>
+            <div className="ve-kpi"><span>Yesterday</span><strong>{(traffic?.yesterdayVisits || 0).toLocaleString()}</strong></div>
+            <div className="ve-kpi"><span>Counter</span><strong style={{ fontSize: '1rem', color: traffic?.online ? 'var(--teal)' : 'var(--muted)' }}>
+              {trafficLoading ? 'Loading…' : traffic?.online ? 'Online' : 'Local counts'}
+            </strong></div>
+          </div>
+          <div className="ve-grid-3">
+            {TRAFFIC_SECTIONS.map((section) => (
+              <div className="ve-kpi" key={section.id}>
+                <span>{section.label} views</span>
+                <strong>{(traffic?.sectionCounts?.[section.id] || 0).toLocaleString()}</strong>
+              </div>
+            ))}
+          </div>
+        </div>
         <div className="ve-grid-4">
           <div className="ve-kpi"><span>Total Users</span><strong>{stats.totalUsers}</strong></div>
           <div className="ve-kpi"><span>Registered Members</span><strong>{stats.registeredUsers}</strong></div>
@@ -160,6 +223,7 @@ export default function AdminPortalPage({ user, onSettingsUpdated }) {
           <div className="ve-kpi"><span>Stored Messages</span><strong>{stats.totalMessages}</strong></div>
           <div className="ve-kpi"><span>Pending Reports</span><strong>{stats.pendingReports}</strong></div>
         </div>
+        </>
       )}
 
       {tab === 'users' && (
