@@ -306,7 +306,7 @@ export function buildInitialDatabase() {
     zeroDatabaseMode: true,
     ephemeralGuestDefault: true,
     allowOptionalP2PCalls: true,
-    announcement: 'VibeEcho · 100% Free Anonymous Guest Chat — Zero Database, Zero Chat History Stored, Live Global Matching & Knot-Style Mini-Games!',
+    announcement: 'Welcome to VibeEcho. Find a chat or join a room.',
     autoMod: {
       enabled: true,
       blockLinks: true,

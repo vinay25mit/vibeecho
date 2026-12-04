@@ -113,7 +113,7 @@ export default function RoomsAndHubsPage({ user, settings, initialRoomCode = '' 
       setNewPrivateName('');
       refreshRooms();
       enterRoom(room);
-      setNotice(`Created ephemeral private room #${room.code}. Zero messages saved on any server!`);
+      setNotice(`Private room created: ${room.code}`);
     } catch (err) {
       setError(err?.message || 'Could not create private room.');
     }
@@ -180,7 +180,7 @@ export default function RoomsAndHubsPage({ user, settings, initialRoomCode = '' 
               <h2 style={{ margin: 0 }}>{activeRoom.name}</h2>
               {activeRoom.isPrivate && <span className="ve-badge moderator">Private Code: #{activeRoom.code}</span>}
               {activeRoom.locked && <span className="ve-badge admin"><Lock size={12} /> Locked</span>}
-              <span className="ve-badge user">{relayStatus === 'global' ? 'Global MQTT Live · Zero DB' : 'Local Multi-Tab'}</span>
+              <span className="ve-badge user">{relayStatus === 'global' ? 'Online' : 'Local'}</span>
             </div>
             <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: 'var(--muted)' }}>{activeRoom.description}</p>
           </div>
@@ -336,7 +336,7 @@ export default function RoomsAndHubsPage({ user, settings, initialRoomCode = '' 
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 disabled={activeRoom.locked && !isStaff}
-                placeholder={activeRoom.locked && !isStaff ? 'Room is locked by moderators' : `Message ${activeRoom.name}… (ephemeral, zero DB stored)`}
+                placeholder={activeRoom.locked && !isStaff ? 'Room is locked' : `Message ${activeRoom.name}…`}
                 style={{ flex: 1, padding: '11px 14px', borderRadius: 12, border: '1px solid var(--border)', background: 'var(--surface-strong)', color: 'var(--text)' }}
               />
               <button type="submit" className="ve-btn ve-btn-coral" disabled={!text.trim() || (activeRoom.locked && !isStaff)}>
@@ -428,7 +428,7 @@ export default function RoomsAndHubsPage({ user, settings, initialRoomCode = '' 
             </button>
           </div>
           <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--muted)' }}>
-            Explore 18+ moderated ephemeral spaces for Indian cities, Hinglish hangouts, Spoken English practice, K-Pop &amp; Exam breaks.
+            Join a room for cities, languages, fandoms, or other interests.
           </p>
           <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
             {[

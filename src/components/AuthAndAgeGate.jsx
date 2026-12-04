@@ -53,11 +53,10 @@ export default function AuthAndAgeGate({ settings, onAuthenticated }) {
       <div className="ve-card" style={{ display: 'grid', gap: 18 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
           <div>
-            <span className="ve-badge moderator" style={{ marginBottom: 8 }}>Always-Guest · Zero Database · ₹0 Forever</span>
-            <h1 style={{ margin: 0, fontSize: '2rem' }}>Zero Chat Storage. Live Global Strangers &amp; Games.</h1>
+            <span className="ve-badge moderator" style={{ marginBottom: 8 }}>Guest chat</span>
+            <h1 style={{ margin: 0, fontSize: '2rem' }}>Meet someone new.</h1>
             <p style={{ margin: '6px 0 0', color: 'var(--muted)', maxWidth: 640 }}>
-              100% ephemeral anonymous 1-on-1 matching &amp; City/K-Pop rooms with live Vibe Match, Red Flag games,
-              stickers, ephemeral voice/photo drops &amp; optional mutual-consent calls — no sign-up or database required.
+              Start a one-on-one chat, join a room, or play a game. No account is needed.
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -75,7 +74,7 @@ export default function AuthAndAgeGate({ settings, onAuthenticated }) {
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className={`ve-tab${tab === 'guest' ? ' active' : ''}`} onClick={() => { setTab('guest'); setError(''); }}>
-            <Sparkles size={15} /> Always-Guest Mode (No Data Stored)
+            <Sparkles size={15} /> Guest
           </button>
           <button type="button" className={`ve-tab${tab === 'login' ? ' active' : ''}`} onClick={() => { setTab('login'); setError(''); }}>
             <Lock size={15} /> Staff / Mod / Admin Login
@@ -170,7 +169,7 @@ export default function AuthAndAgeGate({ settings, onAuthenticated }) {
 
           <button type="submit" className="ve-btn ve-btn-coral">
             {tab === 'guest' ? <Users size={17} /> : <ShieldCheck size={17} />}
-            {tab === 'guest' ? 'Start Anonymous Guest Chat — Free Forever' : tab === 'login' ? 'Sign In' : 'Create Account & Enter'}
+            {tab === 'guest' ? 'Continue as guest' : tab === 'login' ? 'Sign In' : 'Create Account'}
           </button>
         </form>
       </div>

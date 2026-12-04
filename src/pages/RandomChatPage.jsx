@@ -38,10 +38,16 @@ import {
 } from '../services/realtimeAdapter';
 import ChatMiniGames from '../components/ChatMiniGames';
 
+const TURN_SERVER = import.meta.env.VITE_TURN_URL;
 const ICE_CONFIG = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
+    ...(TURN_SERVER ? [{
+      urls: TURN_SERVER,
+      username: import.meta.env.VITE_TURN_USERNAME,
+      credential: import.meta.env.VITE_TURN_CREDENTIAL,
+    }] : []),
   ],
 };
 
@@ -129,7 +135,10 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
   const recordStopTimerRef = useRef(null);
 
   const pcRef = useRef(null);
+  const callSetupRef = useRef(null);
   const localStreamRef = useRef(null);
+  const remoteStreamRef = useRef(null);
+  const pendingIceRef = useRef([]);
   const remoteVideoRef = useRef(null);
   const localVideoRef = useRef(null);
 
@@ -150,6 +159,9 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
       // ignore
     }
     pcRef.current = null;
+    callSetupRef.current = null;
+    pendingIceRef.current = [];
+    remoteStreamRef.current = null;
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach((t) => t.stop());
       localStreamRef.current = null;
@@ -165,41 +177,77 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
     clearInterval(fallbackTimerRef.current);
   };
 
-  const startWebRtcPeer = async (mode, isCaller, activeSessionId) => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: mode === 'video' });
-      localStreamRef.current = stream;
-      if (localVideoRef.current) localVideoRef.current.srcObject = stream;
-
-      const pc = new RTCPeerConnection(ICE_CONFIG);
-      pcRef.current = pc;
-      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
-
-      pc.ontrack = (event) => {
-        if (remoteVideoRef.current && event.streams?.[0]) {
-          remoteVideoRef.current.srcObject = event.streams[0];
-        }
-      };
-
-      pc.onicecandidate = (event) => {
-        if (event.candidate) {
-          rtRef.current?.publish('RTC_ICE', { sessionId: activeSessionId, candidate: event.candidate });
-        }
-      };
-
-      setCallMode(mode);
-      setCallState('active');
-
-      if (isCaller) {
-        const offer = await pc.createOffer();
-        await pc.setLocalDescription(offer);
-        rtRef.current?.publish('RTC_OFFER', { sessionId: activeSessionId, mode, sdp: offer });
+  const flushPendingIce = async (pc) => {
+    while (pcRef.current === pc && pc.remoteDescription && pendingIceRef.current.length) {
+      const candidate = pendingIceRef.current.shift();
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(candidate));
+      } catch (err) {
+        setError(err?.message || 'Could not apply a network candidate for this call.');
       }
-    } catch (err) {
-      cleanupCall(true);
-      setError(err?.message || 'Camera/microphone permission denied for call.');
     }
   };
+
+  const startWebRtcPeer = (mode, isCaller, activeSessionId) => {
+    if (callSetupRef.current) return callSetupRef.current;
+    const setup = (async () => {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === 'undefined') {
+          throw new Error('This browser does not support secure audio/video calls. Open VibeEcho over HTTPS and try a supported browser.');
+        }
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: mode === 'video' });
+        localStreamRef.current = stream;
+
+        const pc = new RTCPeerConnection(ICE_CONFIG);
+        pcRef.current = pc;
+        stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+
+        pc.ontrack = (event) => {
+          if (event.streams?.[0]) {
+            remoteStreamRef.current = event.streams[0];
+            if (remoteVideoRef.current) remoteVideoRef.current.srcObject = event.streams[0];
+          }
+        };
+
+        pc.onconnectionstatechange = () => {
+          if (pcRef.current !== pc) return;
+          if (pc.connectionState === 'failed') {
+            setError('Could not establish a direct connection. Your network may require a TURN relay; try another network.');
+            cleanupCall(false);
+          } else if (pc.connectionState === 'connected') {
+            setError('');
+            setNotice('Audio/video connected peer to peer.');
+          }
+        };
+
+        pc.onicecandidate = (event) => {
+          if (event.candidate) {
+            rtRef.current?.publish('RTC_ICE', { sessionId: activeSessionId, candidate: event.candidate });
+          }
+        };
+
+        setCallMode(mode);
+        setCallState('active');
+
+        if (isCaller) {
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          rtRef.current?.publish('RTC_OFFER', { sessionId: activeSessionId, mode, sdp: offer });
+        }
+      } catch (err) {
+        cleanupCall(true);
+        setError(err?.name === 'NotAllowedError' ? 'Allow camera and microphone access in your browser, then try the call again.' : err?.message || 'Could not start the call.');
+      }
+    })();
+    callSetupRef.current = setup;
+    return setup;
+  };
+
+  useEffect(() => {
+    if (callState !== 'active') return;
+    if (localVideoRef.current && localStreamRef.current) localVideoRef.current.srcObject = localStreamRef.current;
+    if (remoteVideoRef.current && remoteStreamRef.current) remoteVideoRef.current.srcObject = remoteStreamRef.current;
+  }, [callState]);
 
   useEffect(() => {
     const rt = createRealtimeClient(tabId, {
@@ -255,14 +303,14 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
         });
         setSessionId(newSessionId);
         setPartner({ ...peer, isBot: false });
-        setMessages([{ id: 'sys-match', kind: 'system', text: `Matched live with ${peer.name} (${peer.code})! Messages vanish cleanly on exit.` }]);
+        setMessages([{ id: 'sys-match', kind: 'system', text: `Matched with ${peer.name}.` }]);
         resetSessionVisuals();
         setMatchState('connected');
       } else if (evt.type === 'MATCH_ACCEPTED' && cur.matchState === 'searching' && evt.payload.targetTab === tabId) {
         stopSearchTimers();
         setSessionId(evt.payload.sessionId);
         setPartner({ ...evt.payload.partner, isBot: false });
-        setMessages([{ id: 'sys-match', kind: 'system', text: `Matched live with ${evt.payload.partner.name} (${evt.payload.partner.code})! Zero DB stored.` }]);
+        setMessages([{ id: 'sys-match', kind: 'system', text: `Matched with ${evt.payload.partner.name}.` }]);
         resetSessionVisuals();
         setMatchState('connected');
       } else if (evt.type === 'CHAT_MSG' && evt.payload.sessionId === cur.sessionId) {
@@ -308,8 +356,10 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
         await startWebRtcPeer(evt.payload.mode || 'audio', true, cur.sessionId);
       } else if (evt.type === 'RTC_OFFER' && evt.payload.sessionId === cur.sessionId) {
         if (!pcRef.current) await startWebRtcPeer(evt.payload.mode || 'audio', false, cur.sessionId);
+        else if (callSetupRef.current) await callSetupRef.current;
         if (pcRef.current) {
           await pcRef.current.setRemoteDescription(new RTCSessionDescription(evt.payload.sdp));
+          await flushPendingIce(pcRef.current);
           const ans = await pcRef.current.createAnswer();
           await pcRef.current.setLocalDescription(ans);
           rt.publish('RTC_ANSWER', { sessionId: cur.sessionId, sdp: ans });
@@ -317,13 +367,19 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
       } else if (evt.type === 'RTC_ANSWER' && evt.payload.sessionId === cur.sessionId) {
         if (pcRef.current && evt.payload.sdp) {
           await pcRef.current.setRemoteDescription(new RTCSessionDescription(evt.payload.sdp));
+          await flushPendingIce(pcRef.current);
         }
       } else if (evt.type === 'RTC_ICE' && evt.payload.sessionId === cur.sessionId) {
-        if (pcRef.current && evt.payload.candidate) {
-          try {
-            await pcRef.current.addIceCandidate(new RTCIceCandidate(evt.payload.candidate));
-          } catch {
-            // ignore stale ICE
+        if (evt.payload.candidate) {
+          const pc = pcRef.current;
+          if (!pc || !pc.remoteDescription) {
+            pendingIceRef.current.push(evt.payload.candidate);
+          } else {
+            try {
+              await pc.addIceCandidate(new RTCIceCandidate(evt.payload.candidate));
+            } catch (err) {
+              setError(err?.message || 'Could not apply a network candidate for this call.');
+            }
           }
         }
       } else if (evt.type === 'RTC_END' && evt.payload.sessionId === cur.sessionId) {
@@ -409,7 +465,7 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
         setSessionId(`practice-${Date.now()}`);
         setPartner({ ...bot, isBot: true });
         setMatchState('connected');
-        setMessages([{ id: 'sys-bot', kind: 'system', text: `No one else is online right now, so you’re chatting with ${bot.name} (${bot.code}) as a practice partner.` }]);
+        setMessages([{ id: 'sys-bot', kind: 'system', text: `Chatting with practice partner ${bot.name}.` }]);
       };
       searchTimerRef.current = setTimeout(connectPracticePartner, 5 * 60 * 1000);
       fallbackTimerRef.current = setInterval(connectPracticePartner, 10000);
@@ -606,16 +662,16 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
               <h2 style={{ margin: 0 }}>1-on-1 Ephemeral Stranger Chat</h2>
               <span className="ve-badge moderator" style={{ gap: 6 }}>
                 <span className="ve-live-dot" />
-                {relayStatus === 'global' ? `Global Relay Live · ${onlineCount} online` : relayStatus === 'local' ? 'Local Multi-Tab Relay' : 'Connecting Global Relay…'}
+                {relayStatus === 'global' ? `${onlineCount} online` : relayStatus === 'local' ? 'Local' : 'Connecting…'}
               </span>
             </div>
             <p style={{ margin: '4px 0 0', fontSize: '0.86rem', color: 'var(--muted)' }}>
-              Guest Code: <strong style={{ color: 'var(--teal)' }}>{user.code}</strong> · Zero Database · Zero Chat Logs Stored · Optional Mutual Calls
+              Code: <strong style={{ color: 'var(--teal)' }}>{user.code}</strong>
             </p>
           </div>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', color: 'var(--muted)', fontWeight: 600 }}>
             <input type="checkbox" checked={practiceFallback} onChange={(e) => setPracticeFallback(e.target.checked)} />
-            Practice fallback after 5 minutes offline
+            Practice partner when alone
           </label>
         </div>
 
@@ -686,11 +742,11 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
       </div>
 
       {notice && <div className="ve-alert success">{notice}</div>}
-      {error && <div className="ve-alert error"><ShieldAlert size={16} /> {error}</div>}
+      {error && <div className={`ve-alert error${matchState === 'connected' ? ' ve-chat-error' : ''}`}><ShieldAlert size={16} /> {error}</div>}
 
       {callState === 'incoming' && (
-        <div className="ve-alert info" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-          <span>Incoming optional P2P {callMode} call request from <strong>{partner?.name}</strong> (direct browser WebRTC, zero server storage).</span>
+        <div className="ve-alert info ve-call-notice" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+          <span><strong>{partner?.name}</strong> is calling ({callMode}).</span>
           <span style={{ display: 'inline-flex', gap: 8 }}>
             <button type="button" className="ve-btn ve-btn-teal ve-btn-sm" onClick={async () => {
               rtRef.current?.publish('RTC_ACCEPT', { sessionId, mode: callMode });
@@ -709,8 +765,8 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
       )}
 
       {callState === 'outgoing' && (
-        <div className="ve-alert info" style={{ justifyContent: 'space-between' }}>
-          <span>Waiting for {partner?.name} to accept your optional {callMode} call request…</span>
+        <div className="ve-alert info ve-call-notice" style={{ justifyContent: 'space-between' }}>
+          <span>Calling {partner?.name}…</span>
           <button type="button" className="ve-btn ve-btn-danger ve-btn-sm" onClick={() => cleanupCall(true)}>Cancel</button>
         </div>
       )}
@@ -719,7 +775,7 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
         <div className="ve-call-panel">
           <div style={{ display: 'grid', gap: 6 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong style={{ fontSize: '0.86rem' }}>Live P2P {callMode === 'video' ? 'Video' : 'Voice'} Call · {partner?.name}</strong>
+              <strong style={{ fontSize: '0.86rem' }}>{callMode === 'video' ? 'Video' : 'Voice'} call · {partner?.name}</strong>
               <button type="button" className="ve-btn ve-btn-danger ve-btn-sm" onClick={() => cleanupCall(true)}>
                 <PhoneOff size={14} /> End Call
               </button>
@@ -733,7 +789,7 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
         </div>
       )}
 
-      <div className={`ve-chat-wrap${matchState === 'connected' ? ' mobile-chat-focus' : ''}`}>
+      <div className={`ve-chat-wrap${matchState === 'connected' ? ' chat-focus' : ''}`}>
         <div className="ve-card ve-chat-panel" style={{ display: 'grid', gap: 12 }}>
           <div className="ve-chat-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
             <strong>
@@ -747,7 +803,11 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
               <span className="ve-mono">Shared: {sharedTags.map((t) => `#${t}`).join(' ')}</span>
             )}
             {matchState === 'connected' && (
-              <div className="ve-mobile-chat-actions">
+              <div className="ve-chat-actions">
+                {!partner?.isBot && settings?.allowOptionalP2PCalls !== false && callState === 'idle' && <>
+                  <button type="button" className="ve-btn ve-btn-outline ve-btn-sm" onClick={() => requestCall('audio')} aria-label="Start voice call" title="Voice call"><Phone size={15} /></button>
+                  <button type="button" className="ve-btn ve-btn-outline ve-btn-sm" onClick={() => requestCall('video')} aria-label="Start video call" title="Video call"><Video size={15} /></button>
+                </>}
                 <button type="button" className="ve-btn ve-btn-outline ve-btn-sm" onClick={() => disconnectChat(true)}>
                   <SkipForward size={15} /> Next
                 </button>
@@ -764,13 +824,13 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
               <div>
                 <strong>Finding your next vibe</strong>
                 <p>Connecting to the live pool · {Math.max(1, onlineCount)} online</p>
-                {practiceFallback && <small>If nobody else is online after 5 minutes, we’ll find you a practice partner.</small>}
+                {practiceFallback && <small>Practice partner after 5 minutes if no one is online.</small>}
               </div>
             </div>
           )}
           <div className={`ve-chat-stream${matchState === 'searching' ? ' is-searching' : ''}`}>
             {messages.length === 0 && (
-              <div className="ve-msg system">Click &ldquo;Find Stranger&rdquo; above — zero database, 100% ephemeral memory-only chat.</div>
+              <div className="ve-msg system">Find someone to start chatting.</div>
             )}
             {messages.map((m) => {
               const isSelf = m.senderId === user.id && !m.isRemote;
@@ -793,7 +853,7 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
                     </div>
                   ) : m.kind === 'voice' && m.mediaData ? (
                     <div style={{ display: 'grid', gap: 4 }}>
-                      <span style={{ fontSize: '0.76rem', fontWeight: 700 }}>🎙️ Ephemeral Voice Note (disappears on exit)</span>
+                      <span style={{ fontSize: '0.76rem', fontWeight: 700 }}>🎙️ Voice note</span>
                       <audio controls src={m.mediaData} style={{ maxWidth: 230, height: 34 }} />
                     </div>
                   ) : m.kind === 'photo' && m.mediaData ? (
@@ -902,7 +962,7 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
                 setInputText(e.target.value);
                 if (!partner?.isBot && sessionId) rtRef.current?.publish('TYPING', { sessionId, typing: e.target.value.length > 0 });
               }}
-              placeholder={matchState === 'connected' ? 'Message ephemerally… (Reply, React, Stickers active)' : 'Match first to start chatting'}
+              placeholder={matchState === 'connected' ? 'Write a message…' : 'Find someone to start chatting'}
               style={{ flex: 1, minWidth: 160, padding: '10px 13px', borderRadius: 12, border: '1px solid var(--border)', background: 'var(--surface-strong)', color: 'var(--text)' }}
             />
             <button type="submit" className="ve-btn ve-btn-coral" disabled={matchState !== 'connected' || !inputText.trim()}>

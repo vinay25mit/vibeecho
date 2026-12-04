@@ -137,13 +137,13 @@ export default function App() {
           <AdminPortalPage user={user} onSettingsUpdated={setSettings} />
         ) : route.page === 'safety' ? (
           <div className="ve-card" style={{ display: 'grid', gap: 12 }}>
-            <h2 style={{ margin: 0 }}>VibeEcho Community Safety &amp; Zero-Database Privacy</h2>
+            <h2 style={{ margin: 0 }}>Community safety</h2>
             <ul style={{ margin: 0, paddingLeft: 20, lineHeight: 1.75, color: 'var(--text-soft)' }}>
-              <li><strong>Zero Database / Zero Stored History:</strong> Chats stream ephemerally via secure MQTT WebSockets (<code>retain: false</code>) and browser RAM — nothing is saved on any database.</li>
-              <li><strong>Always-Guest Privacy (`$0` Forever):</strong> Enter without signup or personal info with a temporary anonymous <code>VE-XXXX</code> ID.</li>
-              <li><strong>Text-First + Mutual-Consent Calls Only:</strong> Voice or video calls never activate unless both strangers explicitly accept.</li>
-              <li><strong>Blurred Ephemeral Media:</strong> Shared photos arrive blurred until you tap to reveal, and ephemeral voice/photo clips disappear on skip or exit.</li>
-              <li><strong>Auto-Mod + Instant Report &amp; Block:</strong> Automated link, spam &amp; phone blocking plus live Moderator &amp; Admin oversight.</li>
+              <li>Chats are temporary and clear when you leave.</li>
+              <li>You can use a guest name without creating an account.</li>
+              <li>Calls start only after the other person accepts.</li>
+              <li>Photos are blurred until revealed.</li>
+              <li>Report or block anyone from the chat.</li>
             </ul>
           </div>
         ) : (
