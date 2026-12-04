@@ -5,6 +5,7 @@ import {
   Eye,
   Flag,
   KeyRound,
+  LoaderCircle,
   Mic,
   MicOff,
   Phone,
@@ -120,6 +121,7 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
   const recentTimestampsRef = useRef([]);
   const streamEndRef = useRef(null);
   const searchTimerRef = useRef(null);
+  const fallbackTimerRef = useRef(null);
   const searchPulseRef = useRef(null);
   const searchStartRef = useRef(0);
   const fileInputRef = useRef(null);
@@ -131,8 +133,8 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
   const remoteVideoRef = useRef(null);
   const localVideoRef = useRef(null);
 
-  const stateRef = useRef({ matchState, sessionId, partner, user, preferredLanguage, ageBracket, vibeFilter, regionFilter, selectedTags });
-  stateRef.current = { matchState, sessionId, partner, user, preferredLanguage, ageBracket, vibeFilter, regionFilter, selectedTags };
+  const stateRef = useRef({ matchState, sessionId, partner, user, preferredLanguage, ageBracket, vibeFilter, regionFilter, selectedTags, onlineCount });
+  stateRef.current = { matchState, sessionId, partner, user, preferredLanguage, ageBracket, vibeFilter, regionFilter, selectedTags, onlineCount };
 
   useEffect(() => {
     streamEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -160,6 +162,7 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
   const stopSearchTimers = () => {
     clearTimeout(searchTimerRef.current);
     clearInterval(searchPulseRef.current);
+    clearInterval(fallbackTimerRef.current);
   };
 
   const startWebRtcPeer = async (mode, isCaller, activeSessionId) => {
@@ -397,21 +400,20 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
     broadcastSeek();
 
     searchPulseRef.current = setInterval(broadcastSeek, 1250);
-    searchTimerRef.current = setTimeout(() => {
-      if (!practiceFallback) return;
-      stopSearchTimers();
-      const bot = pickPracticePartner(selectedTags);
-      setSessionId(`practice-${Date.now()}`);
-      setPartner({ ...bot, isBot: true });
-      setMatchState('connected');
-      setMessages([
-        {
-          id: 'sys-bot',
-          kind: 'system',
-          text: `Connected with ${bot.name} (${bot.code} · Practice Partner). Any live friend opening VibeEcho matches over global MQTT first!`,
-        },
-      ]);
-    }, 4500);
+    if (practiceFallback) {
+      const connectPracticePartner = () => {
+        const current = stateRef.current;
+        if (Date.now() - searchStartRef.current < 5 * 60 * 1000 || current.matchState !== 'searching' || current.onlineCount > 1) return;
+        stopSearchTimers();
+        const bot = pickPracticePartner(current.selectedTags);
+        setSessionId(`practice-${Date.now()}`);
+        setPartner({ ...bot, isBot: true });
+        setMatchState('connected');
+        setMessages([{ id: 'sys-bot', kind: 'system', text: `No one else is online right now, so you’re chatting with ${bot.name} (${bot.code}) as a practice partner.` }]);
+      };
+      searchTimerRef.current = setTimeout(connectPracticePartner, 5 * 60 * 1000);
+      fallbackTimerRef.current = setInterval(connectPracticePartner, 10000);
+    }
   };
 
   const disconnectChat = (andRematch = false) => {
@@ -613,7 +615,7 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
           </div>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', color: 'var(--muted)', fontWeight: 600 }}>
             <input type="checkbox" checked={practiceFallback} onChange={(e) => setPracticeFallback(e.target.checked)} />
-            Solo Practice Partner (after 4.5s)
+            Practice fallback after 5 minutes offline
           </label>
         </div>
 
@@ -654,8 +656,8 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
 
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button type="button" className="ve-btn ve-btn-coral" onClick={() => (matchState === 'connected' ? disconnectChat(true) : startSearch())}>
-            {matchState === 'connected' ? <SkipForward size={17} /> : <Sparkles size={17} />}
-            {matchState === 'searching' ? 'Searching Globally…' : matchState === 'connected' ? 'Next Stranger' : 'Find Stranger'}
+            {matchState === 'connected' ? <SkipForward size={17} /> : matchState === 'searching' ? <LoaderCircle size={17} className="ve-spin" /> : <Sparkles size={17} />}
+            {matchState === 'searching' ? 'Searching…' : matchState === 'connected' ? 'Next Stranger' : 'Find Stranger'}
           </button>
           {matchState === 'connected' && partner && (
             <>
@@ -746,7 +748,17 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
             )}
           </div>
 
-          <div className="ve-chat-stream">
+          {matchState === 'searching' && (
+            <div className="ve-search-status" role="status" aria-live="polite">
+              <span className="ve-search-orbit"><span /></span>
+              <div>
+                <strong>Finding your next vibe</strong>
+                <p>Connecting to the live pool · {Math.max(1, onlineCount)} online</p>
+                {practiceFallback && <small>If nobody else is online after 5 minutes, we’ll find you a practice partner.</small>}
+              </div>
+            </div>
+          )}
+          <div className={`ve-chat-stream${matchState === 'searching' ? ' is-searching' : ''}`}>
             {messages.length === 0 && (
               <div className="ve-msg system">Click &ldquo;Find Stranger&rdquo; above — zero database, 100% ephemeral memory-only chat.</div>
             )}
