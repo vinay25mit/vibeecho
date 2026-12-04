@@ -74,16 +74,16 @@ export function initExternalAnalytics() {
   const measurementId = String(SITE_CONFIG.analytics.googleAnalyticsId || '').trim();
   if (!measurementId || document.getElementById('ve-ga4-script')) return;
 
+  window.dataLayer = window.dataLayer || [];
+  window.gtag = window.gtag || function gtag() { window.dataLayer.push(arguments); };
+  window.gtag('js', new Date());
+  window.gtag('config', measurementId);
+
   const script = document.createElement('script');
   script.id = 've-ga4-script';
   script.async = true;
   script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(measurementId)}`;
   document.head.appendChild(script);
-
-  window.dataLayer = window.dataLayer || [];
-  window.gtag = function gtag() { window.dataLayer.push(arguments); };
-  window.gtag('js', new Date());
-  window.gtag('config', measurementId);
 }
 
 export async function trackSiteVisit() {
@@ -125,8 +125,8 @@ export async function trackSection(sectionId) {
   const shouldCount = !lastTracked || now - lastTracked >= VISIT_COOLDOWN_MS;
   if (shouldCount) {
     try { sessionStorage.setItem(storageKey, String(now)); } catch { /* ignore */ }
-    incrementLocal(`section-${section}`);
-    hitCounter(`section-${section}`, true).catch(() => {});
+    incrementLocal(`tool-${section}`);
+    hitCounter(`tool-${section}`, true).catch(() => {});
     if (typeof window.gtag === 'function') {
       window.gtag('event', 'section_view', { section_id: section });
     }
@@ -144,7 +144,7 @@ export async function fetchAnalyticsSnapshot(sectionIds = []) {
 
   const sectionCounts = {};
   await Promise.all(sectionIds.map(async (id) => {
-    const key = `section-${safeKey(id)}`;
+    const key = `tool-${safeKey(id)}`;
     try { sectionCounts[id] = await hitCounter(key, false); } catch { online = false; sectionCounts[id] = localValue(key); }
   }));
   return { totalVisits, todayVisits, yesterdayVisits, sectionCounts, online };
