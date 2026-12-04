@@ -38,16 +38,11 @@ import {
 } from '../services/realtimeAdapter';
 import ChatMiniGames from '../components/ChatMiniGames';
 
-const TURN_SERVER = import.meta.env.VITE_TURN_URL;
 const ICE_CONFIG = {
   iceServers: [
+    { urls: 'stun:stun.cloudflare.com:3478' },
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
-    ...(TURN_SERVER ? [{
-      urls: TURN_SERVER,
-      username: import.meta.env.VITE_TURN_USERNAME,
-      credential: import.meta.env.VITE_TURN_CREDENTIAL,
-    }] : []),
   ],
 };
 
@@ -118,6 +113,8 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
 
   const [callState, setCallState] = useState('idle'); // 'idle' | 'outgoing' | 'incoming' | 'active'
   const [callMode, setCallMode] = useState('audio'); // 'audio' | 'video'
+  const [callStatus, setCallStatus] = useState('');
+  const [needsPlayback, setNeedsPlayback] = useState(false);
 
   const [showReportModal, setShowReportModal] = useState(false);
   const [reportReason, setReportReason] = useState('Harassment or abusive language');
@@ -169,6 +166,8 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
     if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null;
     if (localVideoRef.current) localVideoRef.current.srcObject = null;
     setCallState('idle');
+    setCallStatus('');
+    setNeedsPlayback(false);
   };
 
   const stopSearchTimers = () => {
@@ -205,18 +204,33 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
         pc.ontrack = (event) => {
           if (event.streams?.[0]) {
             remoteStreamRef.current = event.streams[0];
-            if (remoteVideoRef.current) remoteVideoRef.current.srcObject = event.streams[0];
+            if (remoteVideoRef.current) {
+              remoteVideoRef.current.srcObject = event.streams[0];
+              remoteVideoRef.current.play().then(() => setNeedsPlayback(false)).catch(() => setNeedsPlayback(true));
+            }
           }
         };
 
         pc.onconnectionstatechange = () => {
           if (pcRef.current !== pc) return;
           if (pc.connectionState === 'failed') {
-            setError('Could not establish a direct connection. Your network may require a TURN relay; try another network.');
+            setError('This network could not establish a direct call. Try switching Wi-Fi or mobile data.');
             cleanupCall(false);
           } else if (pc.connectionState === 'connected') {
             setError('');
-            setNotice('Audio/video connected peer to peer.');
+            setCallStatus('Connected');
+          } else if (pc.connectionState === 'connecting') {
+            setCallStatus('Connecting…');
+          }
+        };
+
+        pc.oniceconnectionstatechange = () => {
+          if (pcRef.current !== pc) return;
+          if (pc.iceConnectionState === 'disconnected') setCallStatus('Reconnecting…');
+          if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') setCallStatus('Connected');
+          if (pc.iceConnectionState === 'failed') {
+            setError('This network blocks direct calls. Try another Wi-Fi or mobile network.');
+            cleanupCall(false);
           }
         };
 
@@ -225,14 +239,18 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
             rtRef.current?.publish('RTC_ICE', { sessionId: activeSessionId, candidate: event.candidate });
           }
         };
+        pc.onicecandidateerror = () => {
+          if (pcRef.current === pc && pc.connectionState !== 'connected') setCallStatus('Checking network…');
+        };
 
         setCallMode(mode);
         setCallState('active');
+        setCallStatus('Connecting…');
 
         if (isCaller) {
           const offer = await pc.createOffer();
           await pc.setLocalDescription(offer);
-          rtRef.current?.publish('RTC_OFFER', { sessionId: activeSessionId, mode, sdp: offer });
+          rtRef.current?.publish('RTC_OFFER', { sessionId: activeSessionId, mode, sdp: pc.localDescription });
         }
       } catch (err) {
         cleanupCall(true);
@@ -246,8 +264,15 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
   useEffect(() => {
     if (callState !== 'active') return;
     if (localVideoRef.current && localStreamRef.current) localVideoRef.current.srcObject = localStreamRef.current;
-    if (remoteVideoRef.current && remoteStreamRef.current) remoteVideoRef.current.srcObject = remoteStreamRef.current;
+    if (remoteVideoRef.current && remoteStreamRef.current) {
+      remoteVideoRef.current.srcObject = remoteStreamRef.current;
+      remoteVideoRef.current.play().then(() => setNeedsPlayback(false)).catch(() => setNeedsPlayback(true));
+    }
   }, [callState]);
+
+  const enableRemotePlayback = () => {
+    remoteVideoRef.current?.play().then(() => setNeedsPlayback(false)).catch(() => setNeedsPlayback(true));
+  };
 
   useEffect(() => {
     const rt = createRealtimeClient(tabId, {
@@ -355,19 +380,29 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
       } else if (evt.type === 'RTC_ACCEPT' && evt.payload.sessionId === cur.sessionId) {
         await startWebRtcPeer(evt.payload.mode || 'audio', true, cur.sessionId);
       } else if (evt.type === 'RTC_OFFER' && evt.payload.sessionId === cur.sessionId) {
-        if (!pcRef.current) await startWebRtcPeer(evt.payload.mode || 'audio', false, cur.sessionId);
-        else if (callSetupRef.current) await callSetupRef.current;
-        if (pcRef.current) {
-          await pcRef.current.setRemoteDescription(new RTCSessionDescription(evt.payload.sdp));
-          await flushPendingIce(pcRef.current);
-          const ans = await pcRef.current.createAnswer();
-          await pcRef.current.setLocalDescription(ans);
-          rt.publish('RTC_ANSWER', { sessionId: cur.sessionId, sdp: ans });
+        try {
+          if (!pcRef.current) await startWebRtcPeer(evt.payload.mode || 'audio', false, cur.sessionId);
+          else if (callSetupRef.current) await callSetupRef.current;
+          if (pcRef.current) {
+            await pcRef.current.setRemoteDescription(new RTCSessionDescription(evt.payload.sdp));
+            await flushPendingIce(pcRef.current);
+            const ans = await pcRef.current.createAnswer();
+            await pcRef.current.setLocalDescription(ans);
+            rt.publish('RTC_ANSWER', { sessionId: cur.sessionId, sdp: pcRef.current.localDescription });
+          }
+        } catch (err) {
+          cleanupCall(false);
+          setError(err?.message || 'Could not connect the call. Check camera and microphone access, then try again.');
         }
       } else if (evt.type === 'RTC_ANSWER' && evt.payload.sessionId === cur.sessionId) {
-        if (pcRef.current && evt.payload.sdp) {
-          await pcRef.current.setRemoteDescription(new RTCSessionDescription(evt.payload.sdp));
-          await flushPendingIce(pcRef.current);
+        try {
+          if (pcRef.current && evt.payload.sdp) {
+            await pcRef.current.setRemoteDescription(new RTCSessionDescription(evt.payload.sdp));
+            await flushPendingIce(pcRef.current);
+          }
+        } catch (err) {
+          cleanupCall(false);
+          setError(err?.message || 'Could not complete the call connection. Please try again.');
         }
       } else if (evt.type === 'RTC_ICE' && evt.payload.sessionId === cur.sessionId) {
         if (evt.payload.candidate) {
@@ -772,19 +807,29 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
       )}
 
       {callState === 'active' && (
-        <div className="ve-call-panel">
-          <div style={{ display: 'grid', gap: 6 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong style={{ fontSize: '0.86rem' }}>{callMode === 'video' ? 'Video' : 'Voice'} call · {partner?.name}</strong>
-              <button type="button" className="ve-btn ve-btn-danger ve-btn-sm" onClick={() => cleanupCall(true)}>
-                <PhoneOff size={14} /> End Call
-              </button>
+        <div className={`ve-call-screen ${callMode === 'video' ? 'video-call' : 'audio-call'}`} role="dialog" aria-modal="true" aria-label={`${callMode} call with ${partner?.name || 'stranger'}`}>
+          <video ref={remoteVideoRef} autoPlay playsInline className={`ve-call-remote${callMode === 'audio' ? ' audio-only' : ''}`} onClick={enableRemotePlayback} />
+          {callMode === 'video' ? (
+            <video ref={localVideoRef} autoPlay muted playsInline className="ve-call-local" />
+          ) : (
+            <div className="ve-audio-call-center">
+              <div className="ve-audio-call-avatar">{(partner?.name || 'V')[0].toUpperCase()}</div>
+              <strong>{partner?.name}</strong>
+              <span>Audio call</span>
             </div>
-            <video ref={remoteVideoRef} autoPlay playsInline className="ve-call-video" />
+          )}
+          <div className="ve-call-topline">
+            <span>{callMode === 'video' ? 'Video call' : 'Audio call'}</span>
+            <span className="ve-call-status"><i /> {callStatus || 'Connecting…'}</span>
           </div>
-          <div style={{ display: 'grid', gap: 6 }}>
-            <span className="ve-mono">You ({user.code})</span>
-            <video ref={localVideoRef} autoPlay muted playsInline className="ve-call-video" />
+          {needsPlayback && (
+            <button type="button" className="ve-btn ve-btn-outline ve-call-play" onClick={enableRemotePlayback}>Tap to hear</button>
+          )}
+          <div className="ve-call-controls">
+            <span>{partner?.name}</span>
+            <button type="button" className="ve-btn ve-btn-danger" onClick={() => cleanupCall(true)}>
+              <PhoneOff size={17} /> End call
+            </button>
           </div>
         </div>
       )}

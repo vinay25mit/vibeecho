@@ -292,8 +292,7 @@ button:disabled { opacity: 0.52; cursor: not-allowed; }
   right: 8px;
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.38);
 }
-.ve-shell > .ve-main .ve-call-notice,
-.ve-shell > .ve-main .ve-call-panel {
+.ve-shell > .ve-main .ve-call-notice {
   position: fixed;
   z-index: 75;
   left: 50%;
@@ -304,7 +303,6 @@ button:disabled { opacity: 0.52; cursor: not-allowed; }
   transform: translateX(-50%);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.38);
 }
-.ve-shell > .ve-main .ve-call-panel { background-color: var(--surface-strong); }
 .ve-chat-stream {
   height: 430px;
   overflow-y: auto;
@@ -540,20 +538,105 @@ button:disabled { opacity: 0.52; cursor: not-allowed; }
   filter: none;
 }
 
-.ve-call-panel {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 10px;
-  padding: 12px;
-  border-radius: 14px;
-  background: rgba(20, 184, 166, 0.12);
-  border: 1px solid rgba(20, 184, 166, 0.35);
+.ve-call-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 38%, #24304a 0, #101727 38%, #070a12 100%);
+  color: #fff;
 }
-
-.ve-call-video {
+.ve-call-remote {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  max-height: 200px;
-  border-radius: 12px;
-  background: #050814;
+  height: 100%;
+  background: #070a12;
   object-fit: cover;
+}
+.ve-call-remote.audio-only {
+  inset: auto;
+  right: 1px;
+  bottom: 1px;
+  width: 1px;
+  height: 1px;
+  opacity: 0.01;
+  pointer-events: none;
+}
+.ve-call-local {
+  position: absolute;
+  z-index: 2;
+  right: clamp(16px, 4vw, 48px);
+  bottom: 132px;
+  width: clamp(104px, 18vw, 220px);
+  aspect-ratio: 3 / 4;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  border-radius: 16px;
+  background: #101727;
+  object-fit: cover;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+.ve-call-topline {
+  position: absolute;
+  z-index: 3;
+  top: max(18px, env(safe-area-inset-top));
+  left: 20px;
+  right: 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.65);
+}
+.ve-call-status { display: inline-flex; align-items: center; gap: 7px; font-size: 0.78rem; color: rgba(255, 255, 255, 0.75); }
+.ve-call-status i { width: 8px; height: 8px; border-radius: 50%; background: #fbbf24; box-shadow: 0 0 10px currentColor; }
+.ve-audio-call-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: radial-gradient(circle, rgba(71, 85, 105, 0.38), transparent 42%);
+}
+.ve-audio-call-avatar {
+  display: grid;
+  place-items: center;
+  width: clamp(112px, 20vw, 176px);
+  aspect-ratio: 1;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 50%;
+  background: linear-gradient(140deg, rgba(20, 184, 166, 0.76), rgba(255, 90, 121, 0.86));
+  box-shadow: 0 0 0 14px rgba(255, 255, 255, 0.035), 0 20px 60px rgba(0, 0, 0, 0.28);
+  font-size: clamp(2.5rem, 7vw, 4rem);
+  font-weight: 800;
+}
+.ve-audio-call-center strong { font-family: var(--font-display); font-size: clamp(1.3rem, 4vw, 2rem); }
+.ve-audio-call-center > span { color: rgba(255, 255, 255, 0.68); }
+.ve-call-controls {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 28px 20px max(24px, env(safe-area-inset-bottom));
+  background: linear-gradient(0deg, rgba(4, 7, 13, 0.9), transparent);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.ve-call-controls .ve-btn { min-height: 46px; padding: 10px 18px; border-radius: 999px; }
+.ve-call-play { position: absolute; z-index: 4; top: 62%; left: 50%; transform: translate(-50%, -50%); }
+@media (max-width: 640px) {
+  .ve-call-local { bottom: 120px; width: 96px; }
+  .ve-call-topline { left: 14px; right: 14px; font-size: 0.8rem; }
+  .ve-call-controls { justify-content: space-between; }
+  .ve-call-play { top: 70%; }
 }
