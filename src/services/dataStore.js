@@ -47,6 +47,21 @@ export function loadDb() {
     if (!parsed || !Array.isArray(parsed.users) || !Array.isArray(parsed.rooms)) {
       throw new Error('Invalid DB shape');
     }
+    let migrated = false;
+    const announcement = String(parsed.settings?.announcement || '').toLowerCase();
+    if (announcement && /(100\s*%\s*free|anonymous guest chat|zero database|zero-db|free forever)/i.test(announcement)) {
+      parsed.settings.announcement = '';
+      migrated = true;
+    }
+    for (const user of parsed.users) {
+      if (user.bio === 'Anonymous ephemeral guest on VibeEcho (Zero DB stored)') {
+        user.bio = '';
+        migrated = true;
+      }
+    }
+    if (migrated) {
+      storage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+    }
     return parsed;
   } catch {
     const seeded = buildInitialDatabase();
@@ -150,7 +165,7 @@ export function enterAsGuest({
     vibe,
     region,
     interests: Array.isArray(interests) && interests.length ? interests.slice(0, 8) : ['Hindi', 'Music'],
-    bio: 'Anonymous ephemeral guest on VibeEcho (Zero DB stored)',
+    bio: '',
     banned: false,
     banReason: '',
     mutedUntil: null,

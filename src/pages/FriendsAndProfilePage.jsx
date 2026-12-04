@@ -51,7 +51,7 @@ export default function FriendsAndProfilePage({ user, onUserUpdated, onOpenPriva
             <span className="ve-badge moderator">{user.code}</span>
           </div>
           <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: 'var(--muted)' }}>
-            {user.isGuest ? 'Anonymous Guest Session — share your VE-code or upgrade to email login below.' : user.email}
+            {user.isGuest ? 'Guest account' : user.email}
           </p>
         </div>
         <button

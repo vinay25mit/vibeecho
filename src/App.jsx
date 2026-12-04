@@ -66,10 +66,7 @@ export default function App() {
         <div className="ve-nav-inner">
           <button type="button" className="ve-brand" onClick={() => navigate('random')}>
             <span className="ve-brand-badge"><Sparkles size={19} /></span>
-            <span>
-              VibeEcho
-              <span className="ve-mono" style={{ display: 'block', fontSize: '0.72rem' }}>Zero-DB Ephemeral Chat</span>
-            </span>
+            <span>VibeEcho</span>
           </button>
 
           {user && (

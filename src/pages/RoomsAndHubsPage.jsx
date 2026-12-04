@@ -211,7 +211,7 @@ export default function RoomsAndHubsPage({ user, settings, initialRoomCode = '' 
           <div className="ve-card" style={{ display: 'grid', gap: 12 }}>
             <div className="ve-chat-stream">
               {messages.length === 0 && (
-                <div className="ve-msg system">Ephemeral Zero-DB Room — say hello in {activeRoom.name}!</div>
+                <div className="ve-msg system">Say hello in {activeRoom.name}.</div>
               )}
               {messages.map((m) => {
                 if (user?.blockedIds?.includes(m.senderCode)) return null;

@@ -306,7 +306,7 @@ export function buildInitialDatabase() {
     zeroDatabaseMode: true,
     ephemeralGuestDefault: true,
     allowOptionalP2PCalls: true,
-    announcement: 'Welcome to VibeEcho. Find a chat or join a room.',
+    announcement: '',
     autoMod: {
       enabled: true,
       blockLinks: true,
