@@ -733,9 +733,9 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
         </div>
       )}
 
-      <div className="ve-chat-wrap">
-        <div className="ve-card" style={{ display: 'grid', gap: 12 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+      <div className={`ve-chat-wrap${matchState === 'connected' ? ' mobile-chat-focus' : ''}`}>
+        <div className="ve-card ve-chat-panel" style={{ display: 'grid', gap: 12 }}>
+          <div className="ve-chat-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
             <strong>
               {matchState === 'connected' && partner
                 ? `Connected: ${partner.name} (${partner.code})`
@@ -745,6 +745,16 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
             </strong>
             {sharedTags.length > 0 && (
               <span className="ve-mono">Shared: {sharedTags.map((t) => `#${t}`).join(' ')}</span>
+            )}
+            {matchState === 'connected' && (
+              <div className="ve-mobile-chat-actions">
+                <button type="button" className="ve-btn ve-btn-outline ve-btn-sm" onClick={() => disconnectChat(true)}>
+                  <SkipForward size={15} /> Next
+                </button>
+                <button type="button" className="ve-btn ve-btn-danger ve-btn-sm" onClick={() => disconnectChat(false)} aria-label="Leave chat">
+                  <X size={15} /> Leave
+                </button>
+              </div>
             )}
           </div>
 
@@ -873,6 +883,7 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
 
           <form
             onSubmit={(e) => { e.preventDefault(); sendTextMessage(); }}
+            className="ve-chat-composer"
             style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}
           >
             <button type="button" className="ve-btn ve-btn-outline ve-btn-sm" disabled={matchState !== 'connected'} onClick={() => setShowStickers((s) => !s)} title="Stickers">
