@@ -236,7 +236,16 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
 
         pc.onicecandidate = (event) => {
           if (event.candidate) {
-            rtRef.current?.publish('RTC_ICE', { sessionId: activeSessionId, candidate: event.candidate });
+            const candidate = event.candidate;
+            rtRef.current?.publish('RTC_ICE', {
+              sessionId: activeSessionId,
+              candidate: {
+                candidate: candidate.candidate,
+                sdpMid: candidate.sdpMid,
+                sdpMLineIndex: candidate.sdpMLineIndex,
+                usernameFragment: candidate.usernameFragment,
+              },
+            });
           }
         };
         pc.onicecandidateerror = () => {
@@ -250,7 +259,11 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
         if (isCaller) {
           const offer = await pc.createOffer();
           await pc.setLocalDescription(offer);
-          rtRef.current?.publish('RTC_OFFER', { sessionId: activeSessionId, mode, sdp: pc.localDescription });
+          rtRef.current?.publish('RTC_OFFER', {
+            sessionId: activeSessionId,
+            mode,
+            sdp: { type: pc.localDescription.type, sdp: pc.localDescription.sdp },
+          });
         }
       } catch (err) {
         cleanupCall(true);
@@ -388,7 +401,10 @@ export default function RandomChatPage({ user, settings, onUserUpdated, onOpenPr
             await flushPendingIce(pcRef.current);
             const ans = await pcRef.current.createAnswer();
             await pcRef.current.setLocalDescription(ans);
-            rt.publish('RTC_ANSWER', { sessionId: cur.sessionId, sdp: pcRef.current.localDescription });
+            rt.publish('RTC_ANSWER', {
+              sessionId: cur.sessionId,
+              sdp: { type: pcRef.current.localDescription.type, sdp: pcRef.current.localDescription.sdp },
+            });
           }
         } catch (err) {
           cleanupCall(false);

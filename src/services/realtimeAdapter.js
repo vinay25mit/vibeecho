@@ -225,10 +225,15 @@ export function createRealtimeClient(tabId, { channel = 'global', onStatusChange
         fromTab: tabId,
         ts: Date.now(),
       };
+      const wireEvt = JSON.parse(JSON.stringify(evt));
       markSeen(evt.evtId);
-      bc?.postMessage(evt);
+      try {
+        bc?.postMessage(wireEvt);
+      } catch {
+        // Keep MQTT signaling available if a payload cannot be cloned locally.
+      }
       if (mqttClient?.connected) {
-        mqttClient.publish(`${TOPIC_PREFIX}/${targetChannel}`, JSON.stringify(evt), { qos: 0, retain: false });
+        mqttClient.publish(`${TOPIC_PREFIX}/${targetChannel}`, JSON.stringify(wireEvt), { qos: 0, retain: false });
       }
     },
     subscribe(fn) {
